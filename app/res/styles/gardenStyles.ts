@@ -447,14 +447,19 @@ input: {
   fontSize: 18, // Increase font size for readability
 },
 picker: {
-  flex: 1,
+  flex: 1.5,
   height: 45, // Match picker height with input for uniformity
-  backgroundColor: theme.colors.surface, // Match input background color
-  color: '#333',
-  borderRadius: 50, // Rounded edges for consistency with inputs
+  backgroundColor: theme.colors.surface, // Match input background color,
+  borderRadius: 10, // Rounded edges for consistency with inputs
   marginHorizontal: 5,
   justifyContent: 'center', // Center the content vertically
   padding: Platform.OS === 'ios' ? 0 : 8, // Add padding on Android
+  color: theme.colors.onSurface, // Add explicit text color
+  minWidth: 120
+},
+pickerItem: {
+  color: theme.colors.onSurface, // Text color for picker items
+  fontSize: 18, // Match the input font size
 },
 winterFooter: {
   flexDirection: 'row',

@@ -12,7 +12,7 @@
  */
   
   export const calculateNextWateringDate = (
-    schedule: { spring_summer?: string; fall_winter?: string },
+    schedule: { spring_summer?: string; fall_winter?: string } | null,
     lastWateredDate: string
   ): { beginningWatering: string; dueDate: string } | null => {
     if (!schedule || !lastWateredDate) return null;

@@ -79,35 +79,29 @@ export const insertImage = async (
   watering_schedule?: { spring_summer?: string; fall_winter?: string },
   user_schedule?: { spring_summer?: string; fall_winter?: string },
   lastWatered?: string,
-  whereToBuy: string
+  whereToBuy?: string
 ): Promise<number> => {
   const db = await dbPromise;
 
-  // Calculate the next watering date
-  const schedule = user_schedule || watering_schedule || null;
-  const today = new Date().toISOString().split('T')[0]; // Current date in YYYY-MM-DD format
-  const nextWateringInfo = calculateNextWateringDate(schedule, today);
-  const nextWateringDate = nextWateringInfo ? nextWateringInfo.dueDate : null;
+  const today = new Date().toISOString().split('T')[0];
 
+  // ── Fix 1: schedule can be null → give calculateNextWateringDate a non-null object or null-check
+  const schedule = user_schedule ?? watering_schedule ?? null;
+
+  let nextWateringDate: string | null = null;
+  if (schedule) {
+    // TypeScript now knows schedule is not null here
+    const info = calculateNextWateringDate(schedule, today);
+    nextWateringDate = info?.dueDate ?? null;
+  }
+
+  // ── Fix 2: runAsync now returns SQLiteRunResult → use lastInsertRowId
   const result = await db.runAsync(
     `INSERT INTO images (
-      name, 
-      uri, 
-      species, 
-      commonName, 
-      description, 
-      watering, 
-      poisonousToHumans, 
-      poisonousToPets, 
-      scientificName, 
-      family, 
-      sunlight, 
-      additionalCareTips, 
-      watering_schedule, 
-      user_schedule, 
-      lastWatered, 
-      nextWateringDate,
-      whereToBuy
+      name, uri, species, commonName, description, watering,
+      poisonousToHumans, poisonousToPets, scientificName, family,
+      sunlight, additionalCareTips, watering_schedule, user_schedule,
+      lastWatered, nextWateringDate, whereToBuy
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
@@ -122,15 +116,16 @@ export const insertImage = async (
       family,
       sunlight,
       additionalCareTips,
-      JSON.stringify(watering_schedule),
-      JSON.stringify(user_schedule),
-      lastWatered || today,
+      JSON.stringify(watering_schedule ?? null),   // ← safe stringify
+      JSON.stringify(user_schedule ?? null),       // ← safe stringify
+      lastWatered ?? today,
       nextWateringDate,
-      whereToBuy
-    ]
+      whereToBuy ?? null,                          // ← Fix 3: undefined → null
+    ] as SQLite.SQLiteBindValue[]                     // ← explicit cast (optional but silences TS)
   );
 
-  return result.insertId;
+  // ── Fix 2 (continued): correct property is lastInsertRowId
+  return result.lastInsertRowId;   // ← this is the new correct property
 };
 // Get all images from the database
 // Modify your getImages function as follows:

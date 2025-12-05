@@ -27,7 +27,7 @@ export default function GardenScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const {width, height } = Dimensions.get('window');
-  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollViewRef = useRef<ScrollView>(null);
   const [scrollOffset, setScrollOffset] = useState(0);
 
   const [images, setImages] = useState<{
@@ -60,7 +60,10 @@ export default function GardenScreen() {
 
     // Add these state variables
   const [recommendedWateringSchedule, setRecommendedWateringSchedule] = useState<{ spring_summer?: string; fall_winter?: string } | null>(null);
-  const [userWateringSchedule, setUserWateringSchedule] = useState<{ spring_summer?: string; fall_winter?: string } | null>(null);
+  const [userWateringSchedule, setUserWateringSchedule] = useState<{
+    spring_summer?: string;
+    fall_winter?: string;
+  } | null>(null);
   /*
   x = int, user input first day of range
   y = int, user input last day of range
@@ -96,13 +99,13 @@ export default function GardenScreen() {
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
 
   // Function to handle palette selection
-  const handlePaletteChange = (palette) => {
+  const handlePaletteChange = (palette: 'green' | 'teal' | 'pink' | 'purple' | 'amber') => {
     setSelectedPalette(palette);
+  };
     // Apply the selected palette to the theme
     // This will require a mechanism to update the theme dynamically
     // For now, we'll just log the selected palette
     //console.log(`Selected palette: ${palette}`);
-  };
 
   /*
                     Modal Functions:
@@ -129,7 +132,7 @@ export default function GardenScreen() {
   };
 
     //change photo modal
-  const handleChangePhoto = () => {
+  const handleChangePhoto = async (id: number, newUri: string) => {
     setMenuModalVisible(false); // Close the menu modal
     setTimeout(() => {
       handleAddPhotoPress(); // Start the photo selection process after a short delay
@@ -225,7 +228,7 @@ export default function GardenScreen() {
     setNextWateringDate(image.nextWateringDate || null);
     
     // When calculating next watering date
-    const nextDateInfo = userSchedule && lastWatered ? calculateNextWateringDate(userSchedule, lastWatered) : null;
+    const nextDateInfo = userSchedule && image.lastWatered ? calculateNextWateringDate(userSchedule, image.lastWatered) : null;
     if (nextDateInfo) {
       setNextWateringDate(nextDateInfo.dueDate);
     } else {
@@ -271,11 +274,15 @@ export default function GardenScreen() {
     
   
 
-  const handleSort = (criteria: 'name' | 'species') => {
-    const sortedImages = [...images].sort((a, b) => a[criteria].localeCompare(b[criteria]));
-    setImages(sortedImages);
-    setSortMenuVisible(false); // Close the menu after selection
-  };
+    const handleSort = (criteria: 'name' | 'species') => {
+      closeSortMenu()
+      setTimeout(() => {
+        const sorted = [...images].sort((a, b) =>
+          a[criteria].localeCompare(b[criteria])
+        );
+        setImages(sorted);
+      }, 100); // tiny delay ensures menu is fully closed
+    };
 
   /**Sorting menu */
   const openSortMenu = () => setSortMenuVisible(true);
@@ -289,7 +296,8 @@ const refreshImagesData = () => {
     const updatedImages = fetchedImages.map((image) => {
       const userSchedule = image.user_schedule || image.watering_schedule || null;
       const lastWatered = image.lastWatered || null;
-      const nextWateringInfo = calculateNextWateringDate(userSchedule, lastWatered);
+      // Only call calculateNextWateringDate if both schedule and lastWatered exist
+      const nextWateringInfo = (userSchedule && lastWatered) ? calculateNextWateringDate(userSchedule, lastWatered) : null;
       let daysUntilNextWatering = null;
 
       if (nextWateringInfo) {
@@ -330,7 +338,12 @@ const refreshImagesData = () => {
         const currentDate = new Date().toISOString();
         await updateLastWatered(selectedImage.id, currentDate);
         setLastWatered(currentDate);
-        setNextWateringDate(calculateNextWateringDate(userWateringSchedule, currentDate)?.dueDate || null);
+        
+        // Only calculate if userWateringSchedule exists
+        if (userWateringSchedule) {
+          const nextDateInfo = calculateNextWateringDate(userWateringSchedule, currentDate);
+          setNextWateringDate(nextDateInfo?.dueDate || null);
+        }
         
         // Show success toast message
         Toast.show({
@@ -400,7 +413,7 @@ const handleSaveWateringSchedule = async () => {
     ? customWinterTo
       ? `${customWinterFrom}-${customWinterTo} ${winterUnit}`
       : `${customWinterFrom} ${winterUnit}`
-    : null;
+    : undefined;
 
   const userSchedule = { spring_summer: summerSchedule, fall_winter: winterSchedule };
 
@@ -412,8 +425,11 @@ const handleSaveWateringSchedule = async () => {
       await updateUserSchedule(selectedImage.id, userSchedule);
 
       // Recalculate next watering date with the updated user schedule
-      const nextDateInfo = calculateNextWateringDate(userSchedule, lastWatered);
-      setNextWateringDate(nextDateInfo ? nextDateInfo.dueDate : null);
+      // Only calculate if lastWatered exists
+      if (lastWatered) {
+        const nextDateInfo = calculateNextWateringDate(userSchedule, lastWatered);
+        setNextWateringDate(nextDateInfo ? nextDateInfo.dueDate : null);
+      }
 
       // Refresh images data
       refreshImagesData();
@@ -440,7 +456,7 @@ const handleSaveWateringSchedule = async () => {
     // Rename Plant Handler:
 
     // Update plant name in the database
-    const updatePlantName = async (id, newName) => {
+    const updatePlantName = async (id: number, newName: string) => {
       try {
         //console.log(`Updating plant with ID ${id} to new name: ${newName}`);
         await updatePlantNameInDB(id, newName); // Call the database update function
@@ -452,7 +468,7 @@ const handleSaveWateringSchedule = async () => {
     };
     
 
-    const handleRenamePlant = async () => {
+    const handleRenamePlant = async (id: number, newName: string) => {
       if (selectedImage && newPlantName) {
         const success = await updatePlantName(selectedImage.id, newPlantName);
         if (success) {
@@ -549,7 +565,7 @@ const handleSaveWateringSchedule = async () => {
     };
 
     //simple alert to confirm the user wants to replace the photo
-    const confirmReplacePhoto = (newUri) => {
+    const confirmReplacePhoto = (newUri: string) => {
       Alert.alert(
         'Replace Picture?',
         'Are you sure you want to replace the current picture?',
@@ -562,7 +578,7 @@ const handleSaveWateringSchedule = async () => {
     };
 
     // Replace the photo in the database and state
-    const handleReplacePhoto = async (newUri) => {
+    const handleReplacePhoto = async (newUri: string) => {
       if (selectedImage) {
         // Update image in the database
         const success = await updatePlantImage(selectedImage.id, newUri);
@@ -574,7 +590,12 @@ const handleSaveWateringSchedule = async () => {
             )
           );
           // Update the selected image
-          setSelectedImage((prev) => ({ ...prev, uri: newUri }));
+          setSelectedImage(prev => ({
+            id: prev?.id || 0,
+            name: prev?.name || '',
+            species: prev?.species || '',
+            uri: newUri,
+          }));
           Toast.show({
             type: 'success',
             text1: 'Success',
@@ -661,213 +682,238 @@ const handleSaveWateringSchedule = async () => {
   
 
   return (
+    // @ts-ignore - PaperProvider types issue
+    <PaperProvider>
+      <View style={styles.container}>
+        <TopBar title="My Garden" showSettings={true} onSettingsPress={handleSettingsPress}/>
 
-    <View style={styles.container}>
-      <TopBar title="My Garden" showSettings={true} onSettingsPress={handleSettingsPress} />
-      <PaperProvider>
-
-      {/* Sort Dropdown Menu */}
-      <View style={styles.menuContainer}>
-      <Menu
-        visible={sortMenuVisible}
-        onDismiss={closeSortMenu}
-        anchor={
-          <Button mode="contained" onPress={openSortMenu} style={styles.sortButton}>
-            Sort
-          </Button>
-        }
-      >
-        <Menu.Item onPress={() => handleSort('name')} title="Sort by Name" />
-        <Menu.Item onPress={() => handleSort('species')} title="Sort by Species" />
-      </Menu>
-    </View>
-
-    <ScrollView contentContainerStyle={styles.scrollContainer}>
-  {images.map((image, index) => (
-    <TouchableOpacity key={index} onPress={() => handleImageClick(image)}>
-      <View style={styles.plantContainer}>
-        <Image source={{ uri: image.uri }} style={styles.plantImage} />
-        <View style={styles.overlayContainer}>
-          {/* set to 999 because more than 3 digits does not look good on the UI */}
-          {image.daysUntilNextWatering != null && image.daysUntilNextWatering <= 999 && (
-            <View style={styles.waterDropContainer}>
-              <MaterialCommunityIcons
-                name="water"
-                style={[
-                  styles.dropIcon,
-                  { 
-                    color: image.daysUntilNextWatering > 3 ? '#16b1e9' : image.daysUntilNextWatering > 0 ? '#5bb500' : '#ff5473',
-                    fontSize: image.daysUntilNextWatering.toString().length > 2 ? 70 : image.daysUntilNextWatering.toString().length === 2 ? 60 : 50 // Adjust size based on text length
-                  }
-                ]}
-              />
-              <Text style={styles.dropText}>
-                {image.daysUntilNextWatering}
-              </Text>
-            </View>
-          )}
-          <TouchableOpacity
-            onPress={() => {
-              setSelectedImage(image);
-              setMenuModalVisible(true);
-            }}
-            style={styles.settingsButton}
-          >
-            <Text style={styles.settingsIcon}>⋮</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.plantTitle}>
-          <Text style={styles.plantName}>{image.name}</Text>
-        </View>
-      </View>
-    </TouchableOpacity>
-  ))}
-</ScrollView>
-
-
-{/* Modal for full image view and plant information*/}
-
-<Modal
-  isVisible={modalVisible}
-  onSwipeComplete={() => setModalVisible(false)}
-  swipeDirection={['down']}
-  scrollTo={handleScrollTo}
-  scrollOffset={scrollOffset}
-  propagateSwipe={true}
-  scrollOffsetMax={400}
-  style={styles.modalStyle}
-  onBackdropPress={() => setModalVisible(false)}
-  onModalHide={() => {
-    if (openNextModal) {
-      setOpenNextModal(false); // Reset flag
-      setMenuModalVisible(true); // Open menu modal
-    }
-
-  }}
->
-
-<View style={styles.modalContent}>
-          {selectedImage && (
-            <>
-              <View style={styles.modalHeader}>
-                <TouchableOpacity style={styles.topCloseButton} onPress={() => setModalVisible(false)}>
-                  <Text style={styles.topCloseButtonText}>×</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.menuButton} onPress={openMenuModal}>
-                  <Text style={styles.menuIconText}>...</Text>
-                </TouchableOpacity>
+        {/* Sort Dropdown Menu */}
+        <View style={styles.menuContainer}>
+          <Menu
+            visible={sortMenuVisible}
+            onDismiss={closeSortMenu}
+            anchor={
+              <View pointerEvents="box-none">
+                <Button
+                  mode="contained"
+                  onPress={openSortMenu}
+                  style={styles.sortButton}
+                >
+                  Sort
+                </Button>
               </View>
+            }
+          >
+            <Menu.Item
+              onPress={() => {
+                handleSort('name');
+                closeSortMenu();
+              }}
+              title="Sort by Name"
+            />
+            <Menu.Item
+              onPress={() => {
+                handleSort('species');
+                closeSortMenu();
+              }}
+              title="Sort by Species"
+            />
+          </Menu>
+        </View>
 
-
-
-
+        {/* @ts-ignore - ScrollView ref types issue */}
         <ScrollView
+        // @ts-ignore - ScrollView ref types issue
           ref={scrollViewRef}
+          contentContainerStyle={styles.scrollContainer}
           onScroll={handleOnScroll}
           scrollEventThrottle={16}
-          contentContainerStyle={styles.scrollViewContent}
         >
+          {images.map((image, index) => (
+            <TouchableOpacity key={image.id} onPress={() => handleImageClick(image)}>
+              <View style={styles.plantContainer}>
+                <Image source={{ uri: image.uri }} style={styles.plantImage} />
+                <View style={styles.overlayContainer}>
+                  {/* Water drop with days */}
+                  {image.daysUntilNextWatering != null && image.daysUntilNextWatering <= 999 && (
+                    <View style={styles.waterDropContainer}>
+                      <MaterialCommunityIcons
+                        name="water"
+                        style={[
+                          styles.dropIcon,
+                          {
+                            color:
+                              image.daysUntilNextWatering > 3
+                                ? '#16b1e9'
+                                : image.daysUntilNextWatering > 0
+                                ? '#5bb500'
+                                : '#ff5473',
+                            fontSize:
+                              image.daysUntilNextWatering.toString().length > 2
+                                ? 70
+                                : image.daysUntilNextWatering.toString().length === 2
+                                ? 60
+                                : 50,
+                          },
+                        ]}
+                      />
+                      <Text style={styles.dropText}>
+                        {image.daysUntilNextWatering}
+                      </Text>
+                    </View>
+                  )}
 
-{/* Plant image and information */}
-          <Image source={{ uri: selectedImage.uri }} style={styles.fullImage} />
+                  {/* Settings menu button */}
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedImage(image);
+                      setMenuModalVisible(true);
+                    }}
+                    style={styles.settingsButton}
+                  >
+                    <Text style={styles.settingsIcon}>More</Text>
+                  </TouchableOpacity>
+                </View>
 
-{/* Plant Name */}
-<Text style={styles.plantNameText}>{selectedImage.name}</Text>
-
-{/* Scientific Info Container */}
-<View style={styles.infoContainer}>
-  <Text style={styles.infoTitle}>Scientific Info</Text>
-  <Text style={styles.modalText}>Species: {selectedImage.species}</Text>
-  <Text style={styles.modalText}>Family: {plantInfo?.family}</Text>
-  <Text style={styles.modalText}>Scientific Name: {plantInfo?.scientificName}</Text>
-  <Text style={styles.modalText}>Common Name: {plantInfo?.commonName}</Text>
-</View>
-
-{/* Care Info Container */}
-<View style={styles.infoContainer}>
-  <Text style={styles.infoTitle}>Care</Text>
-  <Text style={styles.modalText}>Sunlight: {plantInfo?.sunlight}</Text>
-  <Text style={styles.modalText}>{plantInfo?.additionalCareTips}</Text>
-  {/*<Text style={styles.modalText}>Water every: {plantInfo?.wateringValue} {plantInfo?.wateringUnit}</Text> took this out*/}
-</View>
-  
-  {/* Where To Buy */}
-<View style={styles.infoContainer}>
-  <Text style={styles.infoTitle}>Where To Buy</Text>
-  <Text style={styles.modalText}>{plantInfo?.whereToBuy}</Text>
-</View>
-
-  {/* Watering Info Container */}
-<View style={styles.infoContainer}>
-  <Text style={styles.infoTitle}>Watering</Text>
-  <Text style={styles.modalText}>{plantInfo?.watering}</Text>
-
-  <View style={styles.divider} />
-  <Text style={styles.modalsubText}>Last watered on:</Text>
-  <Text style={styles.modalText}>
-    {lastWatered ? formatDate(lastWatered) : 'Not recorded'}
-  </Text>
-  <Text style={styles.modalsubText}>Next watering due by:</Text>
-  <Text style={styles.modalText}>
-    {nextWateringDate ? formatDate(nextWateringDate) : 'Unknown'}
-  </Text>
-</View>
-
-{/* Toxicity Info Container */}
-<View style={styles.infoContainer}>
-  <Text style={styles.infoTitle}>Toxicity</Text>
-  <Text style={styles.modalText}>
-    <Text style={{ fontWeight: 'bold' }}>Humans:</Text> {plantInfo?.poisonousToHumans}
-  </Text>
-  <Text style={styles.modalText}>
-    <Text style={{ fontWeight: 'bold' }}>Pets:</Text> {plantInfo?.poisonousToPets}
-  </Text>
-</View>
-
-{/* Description */}
-<View style={styles.infoContainer}>
-  <Text style={styles.infoTitle}>Description</Text>
-  <Text style={styles.modalText}>{plantInfo?.description}</Text>
-</View>
-
-
-
+                <View style={styles.plantTitle}>
+                  <Text style={styles.plantName}>{image.name}</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
         </ScrollView>
 
-        <View style={styles.modalButtonContainer}>
-
-          <TouchableOpacity style={styles.deleteButton} onPress={handleWaterPlant}>
-            <Text style={styles.deleteButtonText}>Water Plant</Text>
-          </TouchableOpacity>
-
-        </View>
-      </>
-    )}
-  </View>
-</Modal>
-
-      {/*
-      Separate Menu Modal for Rename Plant, Change Photo, Water Plant, Set Watering Schedule, and Delete Plant
-      */}
+        {/* Modal for full image view and plant information*/}
+        {/* @ts-ignore - Modal types issue with react-native-modal */}
         <Modal
-            isVisible={menuModalVisible}
-            onBackdropPress={() => setMenuModalVisible(false)}
-            swipeDirection="down"
-            onSwipeComplete={() => setMenuModalVisible(false)}
-            style={styles.modalStyle}
-            onModalHide={() => {
-              if (openWateringScheduleNext) {
-                setOpenWateringScheduleNext(false); // Reset flag
-                setWateringScheduleModalVisible(true); // Open watering schedule modal
-              }
-              if (openEditModalNext) {
-                setOpenEditModalNext(false); // Reset the flag
-                setEditModalVisible(true);   // Open the rename modal
-              }
-            }}
+          isVisible={modalVisible}
+          onSwipeComplete={() => setModalVisible(false)}
+          swipeDirection={['down']}
+          scrollTo={handleScrollTo}
+          scrollOffset={scrollOffset}
+          propagateSwipe={true}
+          scrollOffsetMax={400}
+          style={styles.modalStyle}
+          onBackdropPress={() => setModalVisible(false)}
+          onModalHide={() => {
+            if (openNextModal) {
+              setOpenNextModal(false); // Reset flag
+              setMenuModalVisible(true); // Open menu modal
+            }
+          }}
+        >
+          <View style={styles.modalContent}>
+            {selectedImage && (
+              <>
+                <View style={styles.modalHeader}>
+                  <TouchableOpacity style={styles.topCloseButton} onPress={() => setModalVisible(false)}>
+                    <Text style={styles.topCloseButtonText}>×</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.menuButton} onPress={openMenuModal}>
+                    <Text style={styles.menuIconText}>...</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* @ts-ignore - ScrollView ref types issue */}
+                <ScrollView
+                 // @ts-ignore - ScrollView ref types issue
+                  ref={scrollViewRef}
+                  onScroll={handleOnScroll}
+                  scrollEventThrottle={16}
+                  contentContainerStyle={styles.scrollViewContent}
+                >
+                  {/* Plant image and information */}
+                  <Image source={{ uri: selectedImage.uri }} style={styles.fullImage} />
+
+                  {/* Plant Name */}
+                  <Text style={styles.plantNameText}>{selectedImage.name}</Text>
+
+                  {/* Scientific Info Container */}
+                  <View style={styles.infoContainer}>
+                    <Text style={styles.infoTitle}>Scientific Info</Text>
+                    <Text style={styles.modalText}>Species: {selectedImage.species}</Text>
+                    <Text style={styles.modalText}>Family: {plantInfo?.family}</Text>
+                    <Text style={styles.modalText}>Scientific Name: {plantInfo?.scientificName}</Text>
+                    <Text style={styles.modalText}>Common Name: {plantInfo?.commonName}</Text>
+                  </View>
+
+                  {/* Care Info Container */}
+                  <View style={styles.infoContainer}>
+                    <Text style={styles.infoTitle}>Care</Text>
+                    <Text style={styles.modalText}>Sunlight: {plantInfo?.sunlight}</Text>
+                    <Text style={styles.modalText}>{plantInfo?.additionalCareTips}</Text>
+                  </View>
+                  
+                  {/* Where To Buy */}
+                  <View style={styles.infoContainer}>
+                    <Text style={styles.infoTitle}>Where To Buy</Text>
+                    <Text style={styles.modalText}>{plantInfo?.whereToBuy}</Text>
+                  </View>
+
+                  {/* Watering Info Container */}
+                  <View style={styles.infoContainer}>
+                    <Text style={styles.infoTitle}>Watering</Text>
+                    <Text style={styles.modalText}>{plantInfo?.watering}</Text>
+
+                    <View style={styles.divider} />
+                    <Text style={styles.modalsubText}>Last watered on:</Text>
+                    <Text style={styles.modalText}>
+                      {lastWatered ? formatDate(lastWatered) : 'Not recorded'}
+                    </Text>
+                    <Text style={styles.modalsubText}>Next watering due by:</Text>
+                    <Text style={styles.modalText}>
+                      {nextWateringDate ? formatDate(nextWateringDate) : 'Unknown'}
+                    </Text>
+                  </View>
+
+                  {/* Toxicity Info Container */}
+                  <View style={styles.infoContainer}>
+                    <Text style={styles.infoTitle}>Toxicity</Text>
+                    <Text style={styles.modalText}>
+                      <Text style={{ fontWeight: 'bold' }}>Humans:</Text> {plantInfo?.poisonousToHumans}
+                    </Text>
+                    <Text style={styles.modalText}>
+                      <Text style={{ fontWeight: 'bold' }}>Pets:</Text> {plantInfo?.poisonousToPets}
+                    </Text>
+                  </View>
+
+                  {/* Description */}
+                  <View style={styles.infoContainer}>
+                    <Text style={styles.infoTitle}>Description</Text>
+                    <Text style={styles.modalText}>{plantInfo?.description}</Text>
+                  </View>
+                </ScrollView>
+
+                <View style={styles.modalButtonContainer}>
+                  <TouchableOpacity style={styles.deleteButton} onPress={handleWaterPlant}>
+                    <Text style={styles.deleteButtonText}>Water Plant</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </Modal>
+
+        {/* Separate Menu Modal for Rename Plant, Change Photo, Water Plant, Set Watering Schedule, and Delete Plant */}
+        {/* @ts-ignore - Modal types issue with react-native-modal */}
+        <Modal
+          isVisible={menuModalVisible}
+          onBackdropPress={() => setMenuModalVisible(false)}
+          swipeDirection="down"
+          onSwipeComplete={() => setMenuModalVisible(false)}
+          style={styles.modalStyle}
+          onModalHide={() => {
+            if (openWateringScheduleNext) {
+              setOpenWateringScheduleNext(false);
+              setWateringScheduleModalVisible(true);
+            }
+            if (openEditModalNext) {
+              setOpenEditModalNext(false);
+              setEditModalVisible(true);
+            }
+          }}
         >
           <View style={styles.menuModalContainer}>
-            {/* Display Plant Image and Name */}
             {selectedImage && (
               <View style={styles.selectedPlantContainer}>
                 <Image source={{ uri: selectedImage.uri }} style={styles.selectedPlantImage} />
@@ -875,262 +921,240 @@ const handleSaveWateringSchedule = async () => {
               </View>
             )}
 
-          {/* Menu Items */}          
-          <TouchableOpacity onPress={openRenameModal} style={styles.menuItem}>
-            <Text style={styles.menuItemText}>Rename Plant</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleChangePhoto} style={styles.menuItem}>
-            <Text style={styles.menuItemText}>Change Photo</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => { handleWaterPlant(); setMenuModalVisible(false); }} style={styles.menuItem}>
-            <Text style={styles.menuItemText}>Water Plant</Text>
-          </TouchableOpacity>
-          
-          <TouchableOpacity onPress={() => { handleWateringSchedule(); setMenuModalVisible(false); }} style={styles.menuItem}>
-            <Text style={styles.menuItemText}>Set Watering Schedule</Text>
-          </TouchableOpacity>
+            <TouchableOpacity onPress={openRenameModal} style={styles.menuItem}>
+              <Text style={styles.menuItemText}>Rename Plant</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleChangePhoto(selectedImage?.id || 0, '')} style={styles.menuItem}>
+              <Text style={styles.menuItemText}>Change Photo</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => { handleWaterPlant(); setMenuModalVisible(false); }} style={styles.menuItem}>
+              <Text style={styles.menuItemText}>Water Plant</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity onPress={() => { handleWateringSchedule(); setMenuModalVisible(false); }} style={styles.menuItem}>
+              <Text style={styles.menuItemText}>Set Watering Schedule</Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => { handleDeleteImage(); setMenuModalVisible(false); }} style={styles.menuItem}>
-            <Text style={styles.menuItemText}>Delete Plant</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setMenuModalVisible(false)} style={styles.menuItem}>
-            <Text style={styles.menuItemText}>Close</Text>
-          </TouchableOpacity>
-        </View>
-      </Modal>
+            <TouchableOpacity onPress={() => { handleDeleteImage(); setMenuModalVisible(false); }} style={styles.menuItem}>
+              <Text style={styles.menuItemText}>Delete Plant</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setMenuModalVisible(false)} style={styles.menuItem}>
+              <Text style={styles.menuItemText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </Modal>
 
-
-      {/* Watering Schedule Modal */}
-
-      <Modal
-  isVisible={wateringScheduleModalVisible}
-  //swipeDirection="down"
-  //onSwipeComplete={() => setWateringScheduleModalVisible(false)}
-  //this makes it swipe down to close I would recommend keeping it as is, it causes issues with scrolling
-  animationIn={'fadeIn'}
-  animationOut={'fadeOut'}
-  onBackdropPress={() => setWateringScheduleModalVisible(false)}
-  style={styles.modalStyle}
->
-  <ScrollView style={styles.wateringModalContent}>
-    <View style={styles.modalHeader}>
-      <Text style={styles.heading}>Set Custom Watering Schedule</Text>
-    </View>
-
-    {/* Display Recommended Watering Schedule */}
-    <View style={styles.infoContainer}>
-      <Text style={styles.infoTitle}>Recommended Watering</Text>
-      <Text style={styles.modalText}>
-        Summer: water every {recommendedWateringSchedule?.spring_summer || 'Not set'}
-      </Text>
-      <Text style={styles.modalText}>
-        Winter: water every {recommendedWateringSchedule?.fall_winter || 'Not set'}
-      </Text>
-    </View>
-    
-    {/* Current Watering Schedule */}
-    <View style={styles.infoContainer}>
-      <Text style={styles.infoTitle}>Current Watering Schedule</Text>
-      <Text style={styles.modalText}>
-        Summer: water every {userWateringSchedule?.spring_summer || 'Not set'}
-      </Text>
-      <Text style={styles.modalText}>
-        Winter: water every {userWateringSchedule?.fall_winter || 'Not set'}
-      </Text>
-      <View style={styles.divider} />
-    
-      <Text style={styles.modalsubText}>Last watered on:</Text>
-      <Text style={styles.modalText}>
-        {lastWatered ? new Date(lastWatered).toDateString() : 'Not recorded'}
-      </Text>
-      <Text style={styles.modalsubText}>Next watering due by:</Text>
-      <Text style={styles.modalText}>
-        {nextWateringDate ? new Date(nextWateringDate).toDateString() : 'Cannot calculate'}
-      </Text>
-    </View>
-
-    {/* Custom Summer Schedule Input */}
-    <View style={styles.infoContainer}>
-      <Text style={styles.infoTitle}>Summer</Text>
-      <Text style={styles.modalsubText}>Water every</Text>
-
-      <View style={styles.row}>
-        <TextInput
-          style={styles.input}
-          placeholder=""
-          keyboardType="numeric"
-          value={customSummerFrom}
-          onChangeText={setCustomSummerFrom}
-        />
-        <Text>to</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="optional"
-          keyboardType="numeric"
-          value={customSummerTo}
-          onChangeText={setCustomSummerTo}
-        />
-        <Picker
-          selectedValue={summerUnit}
-          style={styles.picker}
-          onValueChange={(itemValue) => setSummerUnit(itemValue)}
+        {/* Watering Schedule Modal */}
+        {/* @ts-ignore - Modal types issue with react-native-modal */}
+        <Modal
+          isVisible={wateringScheduleModalVisible}
+          animationIn={'fadeIn'}
+          animationOut={'fadeOut'}
+          onBackdropPress={() => setWateringScheduleModalVisible(false)}
+          style={styles.modalStyle}
         >
-          <Picker.Item label="day(s)" value="day" />
-          <Picker.Item label="week(s)" value="week" />
-          <Picker.Item label="month(s)" value="month" />
-        </Picker>
-      </View>
-    </View>
+          <ScrollView style={styles.wateringModalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.heading}>Set Custom Watering Schedule</Text>
+            </View>
 
-    {/* Custom Winter Schedule Input with Switch */}
-    <View style={styles.infoContainer}>
-      <View style={styles.winterRow}>
-        <Text style={styles.infoTitle}>Winter</Text>
-        <Switch
-          value={winterEnabled}
-          onValueChange={(value) => setWinterEnabled(value)}
-        />
-      </View>
-      {winterEnabled && (
-        <View style={styles.row}>
-      <TextInput
-            style={styles.input}
-            placeholder=""
-            keyboardType="numeric"
-            value={customWinterFrom}
-            onChangeText={setCustomWinterFrom}
-          />
-          <Text>to</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="optional"
-            keyboardType="numeric"
-            value={customWinterTo}
-            onChangeText={setCustomWinterTo}
-          />
+            <View style={styles.infoContainer}>
+              <Text style={styles.infoTitle}>Recommended Watering</Text>
+              <Text style={styles.modalText}>
+                Summer: water every {recommendedWateringSchedule?.spring_summer || 'Not set'}
+              </Text>
+              <Text style={styles.modalText}>
+                Winter: water every {recommendedWateringSchedule?.fall_winter || 'Not set'}
+              </Text>
+            </View>
+            
+            <View style={styles.infoContainer}>
+              <Text style={styles.infoTitle}>Current Watering Schedule</Text>
+              <Text style={styles.modalText}>
+                Summer: water every {userWateringSchedule?.spring_summer || 'Not set'}
+              </Text>
+              <Text style={styles.modalText}>
+                Winter: water every {userWateringSchedule?.fall_winter || 'Not set'}
+              </Text>
+              <View style={styles.divider} />
+            
+              <Text style={styles.modalsubText}>Last watered on:</Text>
+              <Text style={styles.modalText}>
+                {lastWatered ? new Date(lastWatered).toDateString() : 'Not recorded'}
+              </Text>
+              <Text style={styles.modalsubText}>Next watering due by:</Text>
+              <Text style={styles.modalText}>
+                {nextWateringDate ? new Date(nextWateringDate).toDateString() : 'Cannot calculate'}
+              </Text>
+            </View>
 
-          <Picker
-            selectedValue={winterUnit}
-            style={styles.picker}
-            onValueChange={(itemValue) => setWinterUnit(itemValue)}
-          >
-            <Picker.Item label="day(s)" value="day" />
-            <Picker.Item label="week(s)" value="week" />
-            <Picker.Item label="month(s)" value="month" />
-          </Picker>
-        </View>
-      )}
-    </View>
+            <View style={styles.infoContainer}>
+              <Text style={styles.infoTitle}>Summer</Text>
+              <Text style={styles.modalsubText}>Water every</Text>
 
-  {/* Display error message if any */}
-  {error && (
-    <View style={styles.errorContainer}>
-      <Text style={styles.errorText}>{error}</Text>
-    </View>
-  )}
-  
-    <View style={styles.winterFooter}>
-      {/* Winter Schedule Footer */}
-    </View>
-  </ScrollView>
+              <View style={styles.row}>
+                <TextInput
+                  style={styles.input}
+                  placeholder=""
+                  keyboardType="numeric"
+                  value={customSummerFrom}
+                  onChangeText={setCustomSummerFrom}
+                />
+                <Text>to</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="optional"
+                  keyboardType="numeric"
+                  value={customSummerTo}
+                  onChangeText={setCustomSummerTo}
+                />
+                <Picker
+                  selectedValue={summerUnit}
+                  style={styles.picker}
+                  itemStyle={styles.pickerItem}
+                  onValueChange={(itemValue) => setSummerUnit(itemValue)}
+                >
+                  <Picker.Item label="day(s)" value="day" />
+                  <Picker.Item label="week(s)" value="week" />
+                  <Picker.Item label="month(s)" value="month" />
+                </Picker>
+              </View>
+            </View>
 
+            <View style={styles.infoContainer}>
+              <View style={styles.winterRow}>
+                <Text style={styles.infoTitle}>Winter</Text>
+                <Switch
+                  value={winterEnabled}
+                  onValueChange={(value) => setWinterEnabled(value)}
+                />
+              </View>
+              {winterEnabled && (
+                <View style={styles.row}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder=""
+                    keyboardType="numeric"
+                    value={customWinterFrom}
+                    onChangeText={setCustomWinterFrom}
+                  />
+                  <Text>to</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="optional"
+                    keyboardType="numeric"
+                    value={customWinterTo}
+                    onChangeText={setCustomWinterTo}
+                  />
 
-  {/* Action Buttons */}
-  <View style={styles.modalFooter}>
-    <TouchableOpacity style={styles.wateringCancelButton} onPress={() => setWateringScheduleModalVisible(false)}>
-      <Text style={styles.buttonText}>Cancel</Text>
-    </TouchableOpacity>
-    <TouchableOpacity style={styles.wateringSaveButton} onPress={handleSaveWateringSchedule}>
-      <Text style={styles.buttonText}>Save</Text>
-    </TouchableOpacity>
-  </View>
-</Modal>
+                  <Picker
+                    selectedValue={winterUnit}
+                    style={styles.picker}
+                    itemStyle={styles.pickerItem}
+                    onValueChange={(itemValue) => setWinterUnit(itemValue)}
+                  >
+                    <Picker.Item label="day(s)" value="day" />
+                    <Picker.Item label="week(s)" value="week" />
+                    <Picker.Item label="month(s)" value="month" />
+                  </Picker>
+                </View>
+              )}
+            </View>
 
+            {error && (
+              <View style={styles.errorContainer}>
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            )}
+            
+            <View style={styles.winterFooter}>
+            </View>
+          </ScrollView>
 
+          <View style={styles.modalFooter}>
+            <TouchableOpacity style={styles.wateringCancelButton} onPress={() => setWateringScheduleModalVisible(false)}>
+              <Text style={styles.buttonText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.wateringSaveButton} onPress={handleSaveWateringSchedule}>
+              <Text style={styles.buttonText}>Save</Text>
+            </TouchableOpacity>
+          </View>
+        </Modal>
 
+        {/* Edit Plant Modal */}
+        {/* @ts-ignore - Modal types issue with react-native-modal */}
+        <Modal
+          isVisible={editModalVisible}
+          onBackdropPress={() => setEditModalVisible(false)}
+          swipeDirection="down"
+          onSwipeComplete={() => setEditModalVisible(false)}
+          style={styles.modalStyle}
+        >
+          <View style={styles.renameModalContainer}>
+            <View style={styles.renameModalContent}>
+              <Text style={styles.renameModalTitle}>Rename Plant</Text>
+              <TextInput
+                placeholder="Enter new plant name"
+                value={newPlantName}
+                onChangeText={setNewPlantName}
+                style={styles.textInput}
+              />
+              <View style={styles.settmodalButtonContainer}>
+                <TouchableOpacity onPress={() => handleRenamePlant(selectedImage?.id || 0, newPlantName)} style={styles.modalButton}>
+                  <Text style={styles.modalButtonText}>Save</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setEditModalVisible(false)} style={styles.modalButton}>
+                  <Text style={styles.modalButtonText}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
 
-
-      {/* End of Watering Schedule Modal */}
-
-      {/* Edit Plant Modal */}
-      <Modal
-        isVisible={editModalVisible}
-        onBackdropPress={() => setEditModalVisible(false)}
-        swipeDirection="down"
-        onSwipeComplete={() => setEditModalVisible(false)}
-        style={styles.modalStyle}
-      >
-        <View style={styles.renameModalContainer}>
-          <View style={styles.renameModalContent}>
-            <Text style={styles.renameModalTitle}>Rename Plant</Text>
-            <TextInput
-              placeholder="Enter new plant name"
-              value={newPlantName}
-              onChangeText={setNewPlantName}
-              style={styles.textInput}
-            />
-            <View style={styles.settmodalButtonContainer}>
-              <TouchableOpacity onPress={handleRenamePlant} style={styles.modalButton}>
-                <Text style={styles.modalButtonText}>Save</Text>
+        {/* Settings Modal */}
+        {/* @ts-ignore - Modal types issue with react-native-modal */}
+        <Modal
+          isVisible={settingsModalVisible}
+          onBackdropPress={() => setSettingsModalVisible(false)}
+          swipeDirection="down"
+          onSwipeComplete={() => setSettingsModalVisible(false)}
+          style={styles.modalStyle}
+        >
+          <View style={styles.settingsModalContainer}>
+            <Text style={styles.modalTitleSettings}>Settings</Text>
+            <Text style={styles.modalSubtitle}>Select Theme</Text>
+            <View style={styles.paletteContainer}>
+              {(Object.keys(ColorPalettes) as Array<'green' | 'teal' | 'pink' | 'purple' | 'amber'>).map((palette) => (
+                <TouchableOpacity
+                  key={palette}
+                  style={[
+                    styles.paletteOption,
+                    { backgroundColor: getPaletteColor(palette) },
+                    selectedPalette === palette && styles.selectedPaletteOption,
+                  ]}
+                  onPress={() => handlePaletteChange(palette)}
+                >
+                  <Text style={styles.paletteText}>{palette}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={styles.settingsModalButtonsContainer}>
+              <TouchableOpacity
+                onPress={handleDropTables}
+                style={[styles.modalButtonRemove, styles.settingsModalButton]}
+              >
+                <Text style={styles.modalButtonTextRemove}>Remove All Data</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => setEditModalVisible(false)} style={styles.modalButton}>
-                <Text style={styles.modalButtonText}>Cancel</Text>
+              <TouchableOpacity
+                onPress={() => setSettingsModalVisible(false)}
+                style={styles.modalButton}
+              >
+                <Text style={styles.modalButtonText}>Close</Text>
               </TouchableOpacity>
             </View>
           </View>
-        </View>
-      </Modal>
-      {/* End of Edit Plant Modal */}
-
-      {/* Add the Settings Modal */}
-      <Modal
-        isVisible={settingsModalVisible}
-        onBackdropPress={() => setSettingsModalVisible(false)}
-        swipeDirection="down"
-        onSwipeComplete={() => setSettingsModalVisible(false)}
-        style={styles.modalStyle}
-      >
-        <View style={styles.settingsModalContainer}>
-          <Text style={styles.modalTitleSettings}>Settings</Text>
-          <Text style={styles.modalSubtitle}>Select Theme</Text>
-          <View style={styles.paletteContainer}>
-            {Object.keys(ColorPalettes).map((palette) => (
-              <TouchableOpacity
-                key={palette}
-                style={[
-                  styles.paletteOption,
-                  { backgroundColor: getPaletteColor(palette) }, // Set background color to '500' color of the palette
-                  selectedPalette === palette && styles.selectedPaletteOption,
-                ]}
-                onPress={() => handlePaletteChange(palette)}
-              >
-                <Text style={styles.paletteText}>{palette}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <View style={styles.settingsModalButtonsContainer}>
-          <TouchableOpacity
-            onPress={handleDropTables}
-            style={[styles.modalButtonRemove, styles.settingsModalButton]} // Apply new button style
-          >
-            <Text style={styles.modalButtonTextRemove}>Remove All Data</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setSettingsModalVisible(false)}
-            style={styles.modalButton}
-          >
-            <Text style={styles.modalButtonText}>Close</Text>
-          </TouchableOpacity>
-        </View>
-        </View>
-      </Modal>
-
-{/* 
-End of Garden Screen 
-everything should be contained within this View and Paper Provider*/}
+        </Modal>
+      </View>
     </PaperProvider>
-
-    </View>
-
   );
 }

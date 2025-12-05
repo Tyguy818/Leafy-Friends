@@ -19,7 +19,7 @@ export default function TopBar({ title, showSettings, onSettingsPress }: TopBarP
       <Text style={styles.title}>{title}</Text>
       {showSettings && (
         <TouchableOpacity onPress={onSettingsPress} style={styles.settingsButton}>
-          <Ionicons name="settings-outline" size={28} color="#333" />
+          <Ionicons name="settings-outline" size={28} color={theme.colors.onSurface} />
         </TouchableOpacity>
       )}
     </View>

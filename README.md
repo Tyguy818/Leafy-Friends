@@ -17,7 +17,7 @@ If you'd like to contribute, here's how you can get started as a developer:
 
 1. Install dependencies
 
-   ```bash
+   ```bash  
    npm install
    ```
    or

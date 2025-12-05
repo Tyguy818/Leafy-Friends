@@ -471,6 +471,7 @@ StyleSheet is in app/res/styles/addPhotoStyles */
           <TextInput
             style={styles.mainText}
             placeholder="Enter plant name"
+            placeholderTextColor={theme.colors.onSurfaceVariant}
             value={plantName}
             onChangeText={setPlantName}
           />
