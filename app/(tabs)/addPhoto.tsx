@@ -4,8 +4,8 @@ import { useRoute, RouteProp, useNavigation, NavigationProp } from '@react-navig
 import { Button, Provider as PaperProvider, useTheme, MD3Theme } from 'react-native-paper';
 import * as ImagePicker from 'expo-image-picker';
 import { updateLastWatered, insertImage, getImages, createTable } from '@/app/utils/database';
-import { identifyPlant } from '@/scripts/Pl@ntNetAPI'; // Import the identifyPlant function
-import { makeStyles } from '@/app/res/styles/addPhotoStyles'; // Import the styles
+import { identifyPlant } from '@/scripts/Pl@ntNetAPI'; 
+import { makeStyles } from '@/app/res/styles/addPhotoStyles'; 
 import { fetchPlantInfo, PlantInfo } from '@/scripts/hyperbolic';
 
 
@@ -371,14 +371,14 @@ const handleIdentifyPlant = async () => {
         setPlantImages(highestConfidenceResult.images.map((img: { url: { s: any; }; }) => img.url.s));
         setHighestConfidence(parseFloat((highestConfidenceResult.score * 100).toFixed(2))); // Set highest confidence score
         setCurrentImageIndex(0); // Reset to the first image
-
+        setLoadingMessage('Fetching plant information...');
         setShouldFetchSpecies(true);
       } else {
         setPlantSpecies('Unknown');
         setCommonName('');
         setPlantImages([]);
+        setLoadingMessage(null);
       }
-      setLoadingMessage(null);
     } catch (error) {
       setLoadingMessage('Failed to identify plant');
     }

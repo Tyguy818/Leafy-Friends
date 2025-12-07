@@ -147,6 +147,7 @@ export const getImages = async (callback: (images: {
   watering_schedule?: { spring_summer?: string; fall_winter?: string },
   user_schedule?: { spring_summer?: string; fall_winter?: string }, 
   lastWatered: string | null,
+  nextWateringDate: string | null,
   whereToBuy: string
 }[]) => void) => {
   const db = await dbPromise;
@@ -168,6 +169,7 @@ export const getImages = async (callback: (images: {
     watering_schedule: row.watering_schedule ? JSON.parse(row.watering_schedule) : undefined,
     user_schedule: row.user_schedule ? JSON.parse(row.user_schedule) : undefined, // Parse user_schedule
     lastWatered: row.lastWatered || null,
+    nextWateringDate: row.nextWateringDate || null,  
     whereToBuy: row.whereToBuy,
   }));
   callback(images);
@@ -230,6 +232,18 @@ export const updatePlantImage = async (id: number, newUri: string) => {
     return true;
   } catch (error) {
     console.error("Failed to update plant image:", error);
+    return false;
+  }
+};
+
+export const updateNextWateringDate = async (id: number, nextWateringDate: string | null) => {
+  const db = await dbPromise;
+  try {
+    await db.runAsync('UPDATE images SET nextWateringDate = ? WHERE id = ?;', [nextWateringDate, id]);
+    console.log(`Updated nextWateringDate for plant ID ${id}`);
+    return true;
+  } catch (error) {
+    console.error("Failed to update nextWateringDate:", error);
     return false;
   }
 };
