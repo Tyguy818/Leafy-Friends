@@ -16,37 +16,53 @@ export type PlantInfo = {
   };
 };
 
-const MAX_RETRIES = 3; // Maximum number of retries
+const MAX_RETRIES = 3;
 
 export async function fetchPlantInfo(plantSpecies: string): Promise<PlantInfo | null> {
   const url = 'https://api.hyperbolic.xyz/v1/chat/completions';
   const apiKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2VsLmVmcmVuQGdtYWlsLmNvbSIsImlhdCI6MTczMDMyNzM3OH0.AVufIZJUcziSHJ36yTbcX1lwd5_7xVPXvYVy5rzs6Nk';
 
-  const prompt = `You are an expert botanist and plant care advisor. Provide a detailed care and information guide for the plant species: **${plantSpecies}**.
+  const prompt = `You are an expert botanist and horticulturist with extensive knowledge of plant care requirements. Provide accurate, practical care information for: **${plantSpecies}**.
 
-Please return the response as a JSON object with the following keys:
-1. "description": A brief overview of the plant, including its common appearance and any unique characteristics.
-2. "watering": "this is what the user will read as information, Provide a simple user friendly recommendation for watering frequency for different seasons throughout the year. include watering tips if available."
+CRITICAL: Pay special attention to the plant's natural habitat and water needs:
+- Succulents/Cacti: Water sparingly (every 2-4 weeks or longer)
+- Tropical plants: Keep soil consistently moist
+- Desert plants: Allow soil to dry completely between waterings
+- Temperate plants: Water when top inch of soil is dry
 
-3. "sunlight": Ideal lighting conditions (e.g., direct sunlight, partial shade).
-4. "poisonousToHumans": Is this plant toxic to humans? Provide details if it is.
-5. "poisonousToPets": Is this plant toxic to pets? Provide details if it is.
-6. "scientificName": The scientific name of the plant.
-7. "family": The family this plant belongs to.
-8. "additionalCareTips": Any extra tips for maintaining the plant's health, such as soil type, humidity, temperature, or common issues.
-9. "watering_schedule": An optional object with keys "spring_summer" and "fall_winter", each containing a string value that represents the recommended watering frequency for that season use 2. "watering" to fill the information. The format should be as follows:
-For days: "7-10 days", "5 days", "10 days" For weeks: "1 weeks", "1-2 weeks" For months: "1 months", "2-3 months"
-Please provide only the frequency value, without any additional words or sentences. you ca
-example output
-  "watering_schedule":
-    "spring_summer": "x-y [days/weeks/months]",
-    "fall_winter": "a-b [days/weeks/months]"
-10. "whereToBuy": Any local retailers, grocery stores, or plant shops that may sell this plant.
+Return ONLY a JSON object (no markdown, no backticks) with these exact keys:
 
-Return only the JSON object and no additional text`;
+{
+  "description": "Brief overview including appearance and unique characteristics (2-3 sentences)",
+  "watering": "Detailed watering guidance including frequency, signs of overwatering/underwatering, and seasonal adjustments. Be specific about how often to water based on the plant type.",
+  "sunlight": "Specific light requirements (direct sun, bright indirect, low light, etc.) and ideal placement",
+  "poisonousToHumans": "Toxicity level and specific symptoms if ingested. If non-toxic, state 'Non-toxic to humans'",
+  "poisonousToPets": "Toxicity to cats/dogs with specific symptoms. If non-toxic, state 'Non-toxic to pets'",
+  "scientificName": "Full scientific name with authority",
+  "family": "Plant family name",
+  "additionalCareTips": "Key care tips including: ideal temperature range, humidity preferences, soil type, fertilizing schedule, common pests/diseases, and propagation methods",
+  "watering_schedule": {
+    "spring_summer": "X-Y days" or "X-Y weeks" for growing season (use higher frequency),
+    "fall_winter": "X-Y days" or "X-Y weeks" for dormant season (use lower frequency)
+  },
+  "whereToBuy": "Common retailers that carry this plant (e.g., local nurseries, Home Depot, Lowe's, specialized online retailers)"
+}
+
+Format for watering_schedule:
+- Days: "7-10 days", "14-21 days"
+- Weeks: "2-3 weeks", "3-4 weeks"
+- Use ONLY the number and unit, nothing else
+
+Examples of correct watering schedules by plant type:
+- Cactus/Succulent: "21-28 days" (spring_summer), "28-42 days" (fall_winter)
+- Tropical: "5-7 days" (spring_summer), "7-10 days" (fall_winter)
+- Fern: "3-5 days" (spring_summer), "5-7 days" (fall_winter)
+
+Return ONLY the JSON object with no additional text.`;
 
   let attempt = 0;
   let success = false;
+  let output = '';
 
   while (attempt < MAX_RETRIES && !success) {
     try {
@@ -58,10 +74,10 @@ Return only the JSON object and no additional text`;
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: 'meta-llama/Llama-3.2-3B-Instruct',
+          model: 'Qwen/Qwen2.5-72B-Instruct',
           messages: [{ role: 'user', content: prompt }],
-          max_tokens: 512,
-          temperature: 0.7,
+          max_tokens: 1024,
+          temperature: 0.3, 
           top_p: 0.9,
           stream: false,
         }),
@@ -73,30 +89,33 @@ Return only the JSON object and no additional text`;
       }
 
       const json = await response.json();
-      let output = json.choices[0]?.message?.content;
+      output = json.choices[0]?.message?.content;
 
       // Log the raw response for debugging
       console.log('Raw LLM response:', output);
 
-      // Attempt to remove any leading or trailing non-JSON characters
+      // Clean up the response
       output = output.trim();
       if (output.startsWith('```json')) {
         output = output.slice(7);
       }
+      if (output.startsWith('```')) {
+        output = output.slice(3);
+      }
       if (output.endsWith('```')) {
         output = output.slice(0, -3);
       }
+      output = output.trim();
 
       // Try parsing the cleaned output as JSON
       const plantInfo: PlantInfo = JSON.parse(output);
-      success = true; // Mark as successful
+      success = true;
       return plantInfo;
     } catch (error) {
       if (attempt >= MAX_RETRIES) {
-        // Maximum retries reached, log the error quietly
         console.error(`Error parsing JSON response on attempt ${attempt}:`, error);
         console.error('Output was:', output);
-        return null; // Return null if all retries fail
+        return null;
       }
     }
   }
