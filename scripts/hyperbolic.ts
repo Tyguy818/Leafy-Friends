@@ -22,43 +22,41 @@ export async function fetchPlantInfo(plantSpecies: string): Promise<PlantInfo | 
   const url = 'https://api.hyperbolic.xyz/v1/chat/completions';
   const apiKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2VsLmVmcmVuQGdtYWlsLmNvbSIsImlhdCI6MTczMDMyNzM3OH0.AVufIZJUcziSHJ36yTbcX1lwd5_7xVPXvYVy5rzs6Nk';
 
-  const prompt = `You are an expert botanist and horticulturist with extensive knowledge of plant care requirements. Provide accurate, practical care information for: **${plantSpecies}**.
+  // Split into system and user messages
+  const systemPrompt = `You are an expert botanist and horticulturist with 20+ years of experience in plant care. You provide accurate, science-based plant care advice.
 
-CRITICAL: Pay special attention to the plant's natural habitat and water needs:
-- Succulents/Cacti: Water sparingly (every 2-4 weeks or longer)
-- Tropical plants: Keep soil consistently moist
-- Desert plants: Allow soil to dry completely between waterings
-- Temperate plants: Water when top inch of soil is dry
+CRITICAL KNOWLEDGE - Watering frequencies by plant type:
+- SUCCULENTS (Snake Plant, Aloe, ZZ Plant, Jade, Cacti): Every 2-4 weeks in summer, 4-6 weeks in winter
+- TROPICAL (Pothos, Monstera, Philodendron): Every 5-7 days in summer, 7-10 days in winter  
+- FERNS (Boston Fern, Maidenhair): Every 2-4 days year-round
+- DROUGHT-TOLERANT (Spider Plant, Dracaena): Every 10-14 days in summer, 14-21 days in winter
 
-Return ONLY a JSON object (no markdown, no backticks) with these exact keys:
+You MUST identify the plant's category and apply the correct watering schedule. Overwatering kills more houseplants than underwatering.`;
+
+  const userPrompt = `Provide detailed care information for: **${plantSpecies}**
+
+Return ONLY a valid JSON object with NO markdown formatting, NO backticks, NO additional text:
 
 {
-  "description": "Brief overview including appearance and unique characteristics (2-3 sentences)",
-  "watering": "Detailed watering guidance including frequency, signs of overwatering/underwatering, and seasonal adjustments. Be specific about how often to water based on the plant type.",
-  "sunlight": "Specific light requirements (direct sun, bright indirect, low light, etc.) and ideal placement",
-  "poisonousToHumans": "Toxicity level and specific symptoms if ingested. If non-toxic, state 'Non-toxic to humans'",
-  "poisonousToPets": "Toxicity to cats/dogs with specific symptoms. If non-toxic, state 'Non-toxic to pets'",
-  "scientificName": "Full scientific name with authority",
-  "family": "Plant family name",
-  "additionalCareTips": "Key care tips including: ideal temperature range, humidity preferences, soil type, fertilizing schedule, common pests/diseases, and propagation methods",
+  "description": "Brief description of the plant including natural habitat (2-3 sentences)",
+  "watering": "Detailed watering instructions. Specify frequency based on plant type (succulent/tropical/fern/drought-tolerant). Include signs of over/underwatering.",
+  "sunlight": "Light requirements and ideal placement",
+  "poisonousToHumans": "Toxicity information or 'Non-toxic to humans'",
+  "poisonousToPets": "Pet toxicity or 'Non-toxic to pets'",
+  "scientificName": "Scientific name",
+  "family": "Plant family",
+  "additionalCareTips": "Temperature, humidity, soil, fertilizing, common issues",
   "watering_schedule": {
-    "spring_summer": "X-Y days" or "X-Y weeks" for growing season (use higher frequency),
-    "fall_winter": "X-Y days" or "X-Y weeks" for dormant season (use lower frequency)
+    "spring_summer": "X-Y days or X-Y weeks (e.g., '14-21 days', '2-3 weeks')",
+    "fall_winter": "X-Y days or X-Y weeks"
   },
-  "whereToBuy": "Common retailers that carry this plant (e.g., local nurseries, Home Depot, Lowe's, specialized online retailers)"
+  "whereToBuy": "Common retailers"
 }
 
-Format for watering_schedule:
-- Days: "7-10 days", "14-21 days"
-- Weeks: "2-3 weeks", "3-4 weeks"
-- Use ONLY the number and unit, nothing else
-
-Examples of correct watering schedules by plant type:
-- Cactus/Succulent: "21-28 days" (spring_summer), "28-42 days" (fall_winter)
-- Tropical: "5-7 days" (spring_summer), "7-10 days" (fall_winter)
-- Fern: "3-5 days" (spring_summer), "5-7 days" (fall_winter)
-
-Return ONLY the JSON object with no additional text.`;
+Examples of correct watering_schedule values:
+- Snake Plant (succulent): {"spring_summer": "14-21 days", "fall_winter": "21-28 days"}
+- Pothos (tropical): {"spring_summer": "5-7 days", "fall_winter": "7-10 days"}
+- Boston Fern: {"spring_summer": "2-4 days", "fall_winter": "3-5 days"}`;
 
   let attempt = 0;
   let success = false;
@@ -75,9 +73,12 @@ Return ONLY the JSON object with no additional text.`;
         },
         body: JSON.stringify({
           model: 'Qwen/Qwen2.5-72B-Instruct',
-          messages: [{ role: 'user', content: prompt }],
-          max_tokens: 1024,
-          temperature: 0.3, 
+          messages: [
+            { role: 'system', content: systemPrompt },  // ⬅️ ADD THIS
+            { role: 'user', content: userPrompt }       // ⬅️ SEPARATE USER MESSAGE
+          ],
+          max_tokens: 1500,
+          temperature: 0.1,  // Lower for accuracy
           top_p: 0.9,
           stream: false,
         }),
@@ -91,7 +92,6 @@ Return ONLY the JSON object with no additional text.`;
       const json = await response.json();
       output = json.choices[0]?.message?.content;
 
-      // Log the raw response for debugging
       console.log('Raw LLM response:', output);
 
       // Clean up the response
@@ -107,7 +107,6 @@ Return ONLY the JSON object with no additional text.`;
       }
       output = output.trim();
 
-      // Try parsing the cleaned output as JSON
       const plantInfo: PlantInfo = JSON.parse(output);
       success = true;
       return plantInfo;

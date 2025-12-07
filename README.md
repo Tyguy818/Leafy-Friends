@@ -11,6 +11,12 @@ This project is built with [Expo](https://expo.dev) and was created using [`crea
 - **Watering Reminders**: Receive notifications for watering based on customized schedules.
 - **Chatbot Assistance**: Ask questions and get advice on plant care through the integrated chatbot.
 
+## Known Limitations
+
+- Plant care instructions are AI-generated and may not be 100% accurate
+- Users should verify care recommendations with trusted horticultural sources
+- This project prioritizes demonstrating full-stack mobile development skills over botanical accuracy
+
 ## Getting Started
 
 If you'd like to contribute, here's how you can get started as a developer:

@@ -23,7 +23,7 @@ export async function askBotanist(messages: { role: string, content: string }[])
         ...messages
       ],
       max_tokens: 2000,
-      temperature: 0.7,
+      temperature: 0.3,
       top_p: 0.9,
       stream: false
     }),
